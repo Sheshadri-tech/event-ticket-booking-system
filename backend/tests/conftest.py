@@ -16,7 +16,7 @@ app.dependency_overrides[get_database] = override_get_database
 @pytest.fixture(autouse=True)
 def clean_db():
     for collection in test_db.list_collection_names():
-        test_db[collection].delete_many({})
+        test_db.drop_collection(collection)
     init_indexes(test_db)
     yield
 
