@@ -4,7 +4,7 @@ from bson import ObjectId
 from bson.errors import InvalidId
 from fastapi import APIRouter, Depends, HTTPException, status
 from pymongo import ReturnDocument
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_admin
 from app.db.mongodb import get_database
 from app.models.booking import BookingCreate, BookingResponse
 
@@ -69,6 +69,14 @@ def get_my_bookings(
     current_user: dict = Depends(get_current_user),
 ):
     cursor = db["bookings"].find({"user_id": current_user["id"]}).sort("booked_at", -1)
+    return [_serialize_booking(doc) for doc in cursor]
+
+@router.get("/all", response_model=List[BookingResponse])
+def get_all_bookings(
+    db=Depends(get_database),
+    _: dict = Depends(require_admin),
+):
+    cursor = db["bookings"].find().sort("booked_at", -1)
     return [_serialize_booking(doc) for doc in cursor]
 
 @router.post("/{booking_id}/cancel", response_model=BookingResponse)
