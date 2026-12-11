@@ -1,3 +1,4 @@
+import certifi
 from pymongo import ASCENDING, MongoClient
 from pymongo.database import Database
 from app.core.config import settings
@@ -7,7 +8,7 @@ _client: MongoClient | None = None
 def get_client() -> MongoClient:
     global _client
     if _client is None:
-        _client = MongoClient(settings.MONGODB_URI)
+        _client = MongoClient(settings.MONGODB_URI, tlsCAFile=certifi.where())
     return _client
 
 def get_database() -> Database:
