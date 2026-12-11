@@ -78,6 +78,10 @@ def _bin_response(offer: dict | None) -> dict:
     return {"eligible": bool(offer), **(offer or {"bank_name": None, "offer_type": None, "discount_percent": 0, "max_discount": 0, "flat_discount": 0})}
 
 
+def _serialise_refund(refund: dict) -> dict:
+    return {**{key: value for key, value in refund.items() if key != "_id"}, "id": str(refund["_id"])}
+
+
 def _payment_response(payment: dict) -> dict:
     return {
         "payment_intent_id": payment["payment_intent_id"],
@@ -123,7 +127,7 @@ def get_reconciliation(db=Depends(get_database), _: dict = Depends(require_admin
 
 @router.get("/refunds/me")
 def get_my_refunds(db=Depends(get_database), current_user: dict = Depends(get_current_user)):
-    return [{**refund, "id": str(refund.pop("_id"))} for refund in db["refunds"].find({"user_id": current_user["id"], "status": "AUTO_REFUNDED"}).sort("created_at", -1)]
+    return [_serialise_refund(refund) for refund in db["refunds"].find({"user_id": current_user["id"], "status": "AUTO_REFUNDED"}).sort("created_at", -1)]
 
 
 @router.post("/upi/initiate", status_code=status.HTTP_201_CREATED)
