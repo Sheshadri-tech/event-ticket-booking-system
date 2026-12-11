@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from app.db.mongodb import get_database
+from app.api.routes.holds import extend_hold_payment_window
 
 
 router = APIRouter(prefix="/api/payments", tags=["Payments"])
@@ -97,6 +98,13 @@ def redeem_check_gift_card(payload: GiftCardRequest, db=Depends(get_database)):
 
 @router.post("/upi/initiate", status_code=status.HTTP_201_CREATED)
 def initiate_upi_payment(payload: UPIInitiateRequest, db=Depends(get_database)):
+    try:
+        extend_hold_payment_window(db, payload.hold_id)
+    except HTTPException as error:
+        if error.status_code == 410:
+            raise
+        if error.status_code not in (400, 404):
+            raise
     payment_intent_id = uuid4().hex
     expires_at = _utc_now() + timedelta(minutes=10)
     amount = round(payload.amount, 2)

@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from bson import ObjectId
+from pymongo import ReturnDocument
 from fastapi import APIRouter, Depends, HTTPException, status
 from app.api.deps import get_current_user
 from app.db.mongodb import get_database
@@ -18,6 +19,34 @@ def active_holds(db, event_id: str, exclude_user: str | None = None):
     if exclude_user:
         query["user_id"] = {"$ne": exclude_user}
     return list(db["seat_holds"].find(query))
+
+
+def extend_hold_payment_window(db, hold_id: str, user_id: str | None = None):
+    try:
+        oid = ObjectId(hold_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid hold ID")
+    hold = db["seat_holds"].find_one({"_id": oid})
+    if not hold or (user_id and hold.get("user_id") != user_id):
+        raise HTTPException(status_code=404, detail="Hold not found")
+    now = datetime.now(timezone.utc)
+    expires_at = _as_utc(hold["expires_at"])
+    if expires_at <= now:
+        raise HTTPException(status_code=410, detail="Hold has expired")
+    if not hold.get("grace_extended"):
+        updated = db["seat_holds"].find_one_and_update(
+            {"_id": oid, "grace_extended": {"$ne": True}, "expires_at": {"$gt": now}},
+            {"$set": {"expires_at": expires_at + timedelta(minutes=5), "payment_in_progress": True, "grace_extended": True}},
+            return_document=ReturnDocument.AFTER,
+        )
+        hold = updated or db["seat_holds"].find_one({"_id": oid})
+    return hold
+
+
+@router.post("/{hold_id}/extend-payment-window")
+def extend_payment_window(hold_id: str, db=Depends(get_database), current_user: dict = Depends(get_current_user)):
+    hold = extend_hold_payment_window(db, hold_id, current_user["id"])
+    return {"hold_id": hold_id, "expires_at": hold["expires_at"], "payment_in_progress": bool(hold.get("payment_in_progress")), "grace_extended": bool(hold.get("grace_extended"))}
 
 @router.post("", response_model=HoldResponse, status_code=status.HTTP_201_CREATED)
 def create_hold(payload: HoldCreate, db=Depends(get_database), current_user: dict = Depends(get_current_user)):
@@ -80,6 +109,8 @@ def active_holds_for_user(db=Depends(get_database), current_user: dict = Depends
             "quantity": hold.get("quantity", 0),
             "expires_at": hold["expires_at"],
             "remaining_seconds": remaining,
+            "payment_in_progress": bool(hold.get("payment_in_progress")),
+            "grace_extended": bool(hold.get("grace_extended")),
             "cart": {"addons": cart.get("addons", []), "promo_code": cart.get("promo_code")},
         })
     return result
