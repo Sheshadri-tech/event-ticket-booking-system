@@ -1,12 +1,21 @@
-from pymongo import MongoClient
+from pymongo import ASCENDING, MongoClient
+from pymongo.database import Database
 from app.core.config import settings
 
-client = MongoClient(settings.MONGO_URI)
-db = client[settings.DB_NAME]
+_client: MongoClient | None = None
 
-def get_database():
-    return db
+def get_client() -> MongoClient:
+    global _client
+    if _client is None:
+        _client = MongoClient(settings.MONGODB_URI)
+    return _client
 
-def init_indexes(database):
-    database["users"].create_index("email", unique=True)
-    database["events"].create_index("event_code", unique=True)
+def get_database() -> Database:
+    return get_client()[settings.DB_NAME]
+
+def init_indexes(db: Database) -> None:
+    db["users"].create_index([("email", ASCENDING)], unique=True)
+    db["events"].create_index([("date", ASCENDING)])
+    db["events"].create_index([("category", ASCENDING), ("city", ASCENDING)])
+    db["bookings"].create_index([("user_id", ASCENDING)])
+    db["bookings"].create_index([("event_id", ASCENDING)])
