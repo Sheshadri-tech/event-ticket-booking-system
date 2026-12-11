@@ -7,40 +7,15 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pymongo import ReturnDocument
 from app.api.deps import get_current_user, require_admin
 from app.db.mongodb import get_database
+from app.core.pricing import quote_booking_amounts, tier_for_event
 from app.models.booking import BookingCreate, BookingResponse, QuoteRequest, QuoteResponse, TransferRequest
 
 router = APIRouter(prefix="/api/bookings", tags=["Bookings"])
-PROMOS = {"WELCOME10": 0.10, "EARLY20": 0.20}
-
 def _parse_oid(raw_id: str, label: str = "ID") -> ObjectId:
     try:
         return ObjectId(raw_id)
     except InvalidId:
         raise HTTPException(status_code=400, detail=f"Invalid {label}")
-
-def _money(value: float) -> float:
-    return round(value, 2)
-
-def _tier(event: dict, tier_name: str | None):
-    return next((item for item in event.get("tiers", []) if item.get("name") == tier_name), None) if tier_name else None
-
-def _addon_total(event: dict, addons: list) -> float:
-    catalog = {item.get("name"): float(item.get("price", 0)) for item in event.get("addons", [])}
-    return sum(catalog.get(item if isinstance(item, str) else item.get("name"), 0) * (item.get("quantity", 1) if isinstance(item, dict) else 1) for item in addons)
-
-def _quote(event: dict, seats_booked: int, tier_name: str | None, promo_code: str | None, addons: list) -> dict:
-    selected_tier = _tier(event, tier_name)
-    if tier_name and not selected_tier:
-        raise HTTPException(status_code=400, detail="Tier not found")
-    base_amount = float((selected_tier or {}).get("price", event["price"])) * seats_booked + _addon_total(event, addons)
-    promo = (promo_code or "").upper()
-    if promo_code and promo not in PROMOS:
-        raise HTTPException(status_code=400, detail="Invalid promo code")
-    discount_amount = _money(base_amount * (PROMOS.get(promo, 0) + (0.10 if seats_booked >= 4 else 0)))
-    net_amount = max(0, base_amount - discount_amount)
-    convenience_fee = _money(net_amount * 0.05)
-    gst_amount = _money(convenience_fee * 0.18)
-    return {"base_amount": _money(base_amount), "discount_amount": discount_amount, "convenience_fee": convenience_fee, "gst_amount": gst_amount, "grand_total": _money(net_amount + convenience_fee + gst_amount)}
 
 def _serialize_booking(doc: dict) -> BookingResponse:
     return BookingResponse(id=str(doc["_id"]), user_id=doc["user_id"], event_id=doc["event_id"], event_title=doc["event_title"], seats_booked=doc["seats_booked"], seat_numbers=doc.get("seat_numbers", []), total_amount=doc["total_amount"], status=doc["status"], booked_at=doc["booked_at"], base_amount=doc.get("base_amount", doc["total_amount"]), discount_amount=doc.get("discount_amount", 0), convenience_fee=doc.get("convenience_fee", 0), gst_amount=doc.get("gst_amount", 0), grand_total=doc.get("grand_total", doc["total_amount"]), promo_code=doc.get("promo_code"), addons=doc.get("addons", []), attendee_details=doc.get("attendee_details", {}), payment_method=doc.get("payment_method", "UPI"), ticket_hashes=doc.get("ticket_hashes", []), ticket_hash=doc.get("ticket_hash"))
@@ -53,7 +28,7 @@ def quote_booking(payload: QuoteRequest, db=Depends(get_database), _: dict = Dep
     event = db["events"].find_one({"_id": _parse_oid(payload.event_id, "event ID")})
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
-    return _quote(event, payload.seats_booked, payload.tier_name, payload.promo_code, payload.addons)
+    return quote_booking_amounts(event, payload.seats_booked, payload.tier_name, payload.promo_code, payload.addons)
 
 @router.post("", response_model=BookingResponse, status_code=status.HTTP_201_CREATED)
 def create_booking(payload: BookingCreate, db=Depends(get_database), current_user: dict = Depends(get_current_user)):
@@ -98,7 +73,7 @@ def create_booking(payload: BookingCreate, db=Depends(get_database), current_use
         raise HTTPException(status_code=400, detail="Not enough available seats for this event")
     if tier_name:
         tiers = updated_event.get("tiers", [])
-        selected = _tier(updated_event, tier_name)
+        selected = tier_for_event(updated_event, tier_name)
         if not selected or selected.get("available_seats", 0) < payload.seats_booked:
             db["events"].update_one({"_id": event_oid}, {"$inc": {"available_seats": payload.seats_booked}})
             raise HTTPException(status_code=400, detail="Not enough seats in this tier")
@@ -106,7 +81,7 @@ def create_booking(payload: BookingCreate, db=Depends(get_database), current_use
             if item.get("name") == tier_name:
                 item["available_seats"] -= payload.seats_booked
         db["events"].update_one({"_id": event_oid}, {"$set": {"tiers": tiers}})
-    amounts = _quote(updated_event, payload.seats_booked, tier_name, payload.promo_code, payload.addons)
+    amounts = quote_booking_amounts(updated_event, payload.seats_booked, tier_name, payload.promo_code, payload.addons)
     hashes = [secrets.token_urlsafe(32) for _ in range(payload.seats_booked)]
     legacy_pricing = not payload.promo_code and not payload.addons and not payload.hold_id and not payload.attendee_details and not payload.tier_name
     booking_doc = {"user_id": current_user["id"], "event_id": payload.event_id, "event_title": updated_event["title"], "seats_booked": payload.seats_booked, "seat_numbers": seat_numbers, "total_amount": amounts["base_amount"] if legacy_pricing else amounts["grand_total"], "status": "CONFIRMED", "booked_at": datetime.now(timezone.utc), "tier_name": tier_name, "hold_id": payload.hold_id, "promo_code": payload.promo_code, "addons": payload.addons, "attendee_details": payload.attendee_details, "payment_method": payload.payment_method, "ticket_hashes": hashes, "ticket_hash": hashes[0], **amounts}
