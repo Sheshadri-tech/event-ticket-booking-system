@@ -3,24 +3,14 @@ import io
 import secrets
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from bson import ObjectId
 from pymongo import ReturnDocument
 from app.api.deps import require_admin
 from app.db.mongodb import get_database
+from app.core.organiser import ensure_owned_event
 
 router = APIRouter(prefix="/api/organiser", tags=["Organiser Studio"])
 LIFECYCLE_STATES = {"DRAFT", "SCHEDULED", "PUBLISHED", "CANCELLED"}
 TEAM_ROLES = {"MANAGER", "FINANCE", "GATE_STAFF"}
-
-def _event(db, event_id: str, admin: dict):
-    try:
-        oid = ObjectId(event_id)
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid event ID")
-    event = db["events"].find_one({"_id": oid, "created_by": admin["id"]})
-    if not event:
-        raise HTTPException(status_code=404, detail="Event not found")
-    return event
 
 @router.post("/kyc", status_code=status.HTTP_201_CREATED)
 def submit_kyc(payload: dict, db=Depends(get_database), admin: dict = Depends(require_admin)):
@@ -49,7 +39,7 @@ def invite_team_member(payload: dict, db=Depends(get_database), admin: dict = De
 def update_lifecycle(event_id: str, payload: dict, db, admin):
     if payload.get("state") not in LIFECYCLE_STATES:
         raise HTTPException(status_code=422, detail="Invalid lifecycle state")
-    event = _event(db, event_id, admin)
+    event = ensure_owned_event(db, event_id, admin["id"])
     updated = db["events"].find_one_and_update({"_id": event["_id"]}, {"$set": {"lifecycle_state": payload["state"], "sessions": payload.get("sessions", event.get("sessions", []))}}, return_document=ReturnDocument.AFTER)
     return {"id": str(updated["_id"]), "lifecycle_state": updated["lifecycle_state"], "sessions": updated.get("sessions", [])}
 
@@ -66,7 +56,7 @@ def create_promo(payload: dict, db=Depends(get_database), admin: dict = Depends(
     if not payload.get("code") or not payload.get("discount_percent"):
         raise HTTPException(status_code=422, detail="Code and discount_percent are required")
     if payload.get("event_id"):
-        _event(db, payload["event_id"], admin)
+        ensure_owned_event(db, payload["event_id"], admin["id"])
     doc = {**payload, "code": payload["code"].upper(), "organiser_id": admin["id"], "created_at": datetime.now(timezone.utc)}
     result = db["organiser_promos"].insert_one(doc)
     return {"id": str(result.inserted_id), **{key: doc[key] for key in payload}}
@@ -77,7 +67,7 @@ def list_promos(db=Depends(get_database), admin: dict = Depends(require_admin)):
 
 @router.post("/comp-tickets", status_code=status.HTTP_201_CREATED)
 def issue_comp_tickets(payload: dict, db=Depends(get_database), admin: dict = Depends(require_admin)):
-    event = _event(db, payload["event_id"], admin)
+    event = ensure_owned_event(db, payload["event_id"], admin["id"])
     quantity = int(payload.get("quantity", 1))
     tier_name = payload.get("tier_name") or (event.get("tiers") or [{"name": "General"}])[0]["name"]
     tier = next((item for item in event.get("tiers", []) if item.get("name") == tier_name), None)
@@ -95,7 +85,7 @@ def issue_comp_tickets(payload: dict, db=Depends(get_database), admin: dict = De
 
 @router.get("/events/{event_id}/attendees/export")
 def export_attendees(event_id: str, db=Depends(get_database), admin: dict = Depends(require_admin)):
-    _event(db, event_id, admin)
+    ensure_owned_event(db, event_id, admin["id"])
     output = io.StringIO(); writer = csv.writer(output); writer.writerow(["booking_id", "name", "email", "tier", "status", "ticket_hash"])
     for booking in db["bookings"].find({"event_id": event_id}):
         attendee = booking.get("attendee_details", {})
