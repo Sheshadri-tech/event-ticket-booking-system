@@ -58,6 +58,10 @@ def get_gift_card(db, code: str | None) -> dict | None:
     return db["gift_cards"].find_one({"code": normalized})
 
 
+def _bin_response(offer: dict | None) -> dict:
+    return {"eligible": bool(offer), **(offer or {"bank_name": None, "offer_type": None, "discount_percent": 0, "max_discount": 0, "flat_discount": 0})}
+
+
 def _payment_response(payment: dict) -> dict:
     return {
         "payment_intent_id": payment["payment_intent_id"],
@@ -81,8 +85,7 @@ def validate_bin(payload: BINValidationRequest):
     digits = "".join(ch for ch in payload.card_number if ch.isdigit())
     if len(digits) < 6:
         raise HTTPException(status_code=400, detail="Card number must contain at least 6 digits")
-    offer = get_bin_offer(digits)
-    return {"eligible": bool(offer), **(offer or {"bank_name": None, "offer_type": None, "discount_percent": 0, "max_discount": 0, "flat_discount": 0})}
+    return _bin_response(get_bin_offer(digits))
 
 
 @router.post("/gift-cards/redeem-check")
