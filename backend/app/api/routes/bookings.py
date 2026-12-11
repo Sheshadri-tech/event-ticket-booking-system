@@ -31,6 +31,12 @@ def _pickup_code(db):
         if not db["bookings"].find_one({"pickup_code": code}):
             return code
 
+def _resolve_fulfillment_type(event: dict, requested: str) -> str:
+    fulfillment_type = "BOX_OFFICE_PICKUP" if event.get("delivery_mode", "BOTH") == "BOX_OFFICE_PICKUP" else requested
+    if event.get("delivery_mode", "BOTH") == "M_TICKET" and fulfillment_type == "BOX_OFFICE_PICKUP":
+        raise HTTPException(status_code=400, detail="This event only supports M-Ticket delivery")
+    return fulfillment_type
+
 
 def _payment_split(db, user: dict, amounts: dict, payload) -> dict:
     bin_offer = get_bin_offer(payload.card_number)
@@ -92,10 +98,7 @@ def create_booking(payload: BookingCreate, db=Depends(get_database), current_use
     event = db["events"].find_one({"_id": event_oid})
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
-    delivery_mode = event.get("delivery_mode", "BOTH")
-    fulfillment_type = "BOX_OFFICE_PICKUP" if delivery_mode == "BOX_OFFICE_PICKUP" else payload.fulfillment_type
-    if delivery_mode == "M_TICKET" and fulfillment_type == "BOX_OFFICE_PICKUP":
-        raise HTTPException(status_code=400, detail="This event only supports M-Ticket delivery")
+    fulfillment_type = _resolve_fulfillment_type(event, payload.fulfillment_type)
     hold = None
     if payload.hold_id:
         hold = db["seat_holds"].find_one({"_id": _parse_oid(payload.hold_id, "hold ID"), "user_id": current_user["id"], "event_id": payload.event_id, "expires_at": {"$gt": datetime.now(timezone.utc)}})
