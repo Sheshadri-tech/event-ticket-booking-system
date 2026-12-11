@@ -31,4 +31,5 @@ class ConnectionManager:
             asyncio.run_coroutine_threadsafe(self._send(websocket, payload), loop)
 
 manager = ConnectionManager()
+user_manager = ConnectionManager()
 
