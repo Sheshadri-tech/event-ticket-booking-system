@@ -14,6 +14,7 @@ from app.api.routes.gate import router as gate_router
 from app.api.routes.admin import router as admin_router
 from app.api.routes.ws import router as ws_router
 from app.api.routes.notifications import router as notifications_router
+from app.api.routes.payments import router as payments_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -45,6 +46,7 @@ app.include_router(organiser_router)
 app.include_router(gate_router)
 app.include_router(admin_router)
 app.include_router(notifications_router)
+app.include_router(payments_router)
 app.include_router(ws_router)
 
 @app.get("/health")
