@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.api.deps import get_current_user
 from app.db.mongodb import get_database
 from app.models.hold import HoldCreate, HoldResponse
-from app.services.realtime import publish_inventory
+from app.services.inventory import publish_inventory
 
 router = APIRouter(prefix="/api/holds", tags=["Seat holds"])
 

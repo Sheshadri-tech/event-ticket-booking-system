@@ -5,7 +5,7 @@ from pymongo import ReturnDocument
 from app.api.deps import require_super_admin
 from app.db.mongodb import get_database
 from app.services.notifications import create_notification
-from app.services.realtime import publish_inventory
+from app.services.inventory import publish_inventory
 
 router = APIRouter(prefix="/api/admin", tags=["Super Admin"])
 

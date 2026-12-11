@@ -10,7 +10,7 @@ from app.db.mongodb import get_database
 from app.core.pricing import quote_booking_amounts, tier_for_event
 from app.models.booking import BookingCreate, BookingResponse, QuoteRequest, QuoteResponse, TransferRequest
 from app.services.notifications import create_notification
-from app.services.realtime import publish_inventory
+from app.services.inventory import publish_inventory
 
 router = APIRouter(prefix="/api/bookings", tags=["Bookings"])
 def _parse_oid(raw_id: str, label: str = "ID") -> ObjectId:
