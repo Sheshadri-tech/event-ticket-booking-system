@@ -43,10 +43,14 @@ def extend_hold_payment_window(db, hold_id: str, user_id: str | None = None):
     return hold
 
 
+def _payment_window_response(hold: dict, hold_id: str) -> dict:
+    return {"hold_id": hold_id, "expires_at": hold["expires_at"], "payment_in_progress": bool(hold.get("payment_in_progress")), "grace_extended": bool(hold.get("grace_extended"))}
+
+
 @router.post("/{hold_id}/extend-payment-window")
 def extend_payment_window(hold_id: str, db=Depends(get_database), current_user: dict = Depends(get_current_user)):
     hold = extend_hold_payment_window(db, hold_id, current_user["id"])
-    return {"hold_id": hold_id, "expires_at": hold["expires_at"], "payment_in_progress": bool(hold.get("payment_in_progress")), "grace_extended": bool(hold.get("grace_extended"))}
+    return _payment_window_response(hold, hold_id)
 
 @router.post("", response_model=HoldResponse, status_code=status.HTTP_201_CREATED)
 def create_hold(payload: HoldCreate, db=Depends(get_database), current_user: dict = Depends(get_current_user)):
