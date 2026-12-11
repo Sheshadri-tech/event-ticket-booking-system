@@ -14,6 +14,7 @@ def profile(doc: dict) -> UserProfileResponse:
         phone=doc.get("phone"), city=doc.get("city"),
         saved_attendees=doc.get("saved_attendees", []), wishlist=doc.get("wishlist", []),
         followed_organisers=doc.get("followed_organisers", []),
+        wallet_balance=float(doc.get("wallet_balance", 0)), loyalty_points=int(doc.get("loyalty_points", 0)),
     )
 
 @router.get("/me", response_model=UserProfileResponse)

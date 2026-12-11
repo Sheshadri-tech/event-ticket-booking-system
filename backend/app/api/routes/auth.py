@@ -25,6 +25,8 @@ def register(payload: UserRegister, db=Depends(get_database)):
         "saved_attendees": [],
         "wishlist": [],
         "followed_organisers": [],
+        "wallet_balance": 0.0,
+        "loyalty_points": 0,
         "created_at": datetime.now(timezone.utc),
     }
     try:

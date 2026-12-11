@@ -12,6 +12,12 @@ class BookingCreate(BaseModel):
     addons: list[str | dict] = Field(default_factory=list)
     attendee_details: dict = Field(default_factory=dict)
     payment_method: Literal["UPI", "CARD", "NETBANKING", "WALLET"] = "UPI"
+    card_number: Optional[str] = None
+    gift_card_code: Optional[str] = None
+    use_wallet: bool = False
+    wallet_amount: Optional[float] = Field(None, ge=0)
+    use_loyalty_points: bool = False
+    loyalty_points: Optional[int] = Field(None, ge=0)
 
 class QuoteRequest(BaseModel):
     event_id: str
@@ -19,6 +25,12 @@ class QuoteRequest(BaseModel):
     tier_name: Optional[str] = None
     promo_code: Optional[str] = None
     addons: list[str | dict] = Field(default_factory=list)
+    card_number: Optional[str] = None
+    gift_card_code: Optional[str] = None
+    use_wallet: bool = False
+    wallet_amount: Optional[float] = Field(None, ge=0)
+    use_loyalty_points: bool = False
+    loyalty_points: Optional[int] = Field(None, ge=0)
 
 class QuoteResponse(BaseModel):
     base_amount: float
@@ -26,6 +38,12 @@ class QuoteResponse(BaseModel):
     convenience_fee: float
     gst_amount: float
     grand_total: float
+    bin_discount: float = 0
+    wallet_applied: float = 0
+    loyalty_applied: float = 0
+    gift_card_applied: float = 0
+    payable_amount: float = 0
+    payment_split: dict = Field(default_factory=dict)
 
 class TransferRequest(BaseModel):
     recipient_email: str
@@ -52,3 +70,4 @@ class BookingResponse(BaseModel):
     payment_method: str = "UPI"
     ticket_hashes: list[str] = Field(default_factory=list)
     ticket_hash: Optional[str] = None
+    payment_split: dict = Field(default_factory=dict)

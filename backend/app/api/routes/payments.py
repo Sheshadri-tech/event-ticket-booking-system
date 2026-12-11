@@ -24,6 +24,40 @@ class UPISimulationRequest(BaseModel):
     status: Literal["SUCCESS", "FAILED"]
 
 
+class BINValidationRequest(BaseModel):
+    card_number: str
+
+
+class GiftCardRequest(BaseModel):
+    code: str = Field(min_length=1)
+
+
+BIN_OFFERS = {
+    "411111": {"bank_name": "HDFC", "offer_type": "PERCENTAGE", "discount_percent": 15, "max_discount": 300, "flat_discount": 0},
+    "522222": {"bank_name": "ICICI", "offer_type": "PERCENTAGE", "discount_percent": 10, "max_discount": 200, "flat_discount": 0},
+    "607000": {"bank_name": "RuPay", "offer_type": "FLAT", "discount_percent": 0, "max_discount": 0, "flat_discount": 100},
+}
+
+GIFT_CARD_STARTING_BALANCES = {"GIFT500": 500.0, "EVENT250": 250.0}
+
+
+def get_bin_offer(card_number: str | None) -> dict | None:
+    if not card_number:
+        return None
+    return BIN_OFFERS.get("".join(ch for ch in card_number if ch.isdigit())[:6])
+
+
+def get_gift_card(db, code: str | None) -> dict | None:
+    normalized = (code or "").strip().upper()
+    if normalized not in GIFT_CARD_STARTING_BALANCES:
+        return None
+    card = db["gift_cards"].find_one({"code": normalized})
+    if card:
+        return card
+    db["gift_cards"].insert_one({"code": normalized, "balance": GIFT_CARD_STARTING_BALANCES[normalized]})
+    return db["gift_cards"].find_one({"code": normalized})
+
+
 def _payment_response(payment: dict) -> dict:
     return {
         "payment_intent_id": payment["payment_intent_id"],
@@ -40,6 +74,22 @@ def _get_payment(payment_intent_id: str, db):
     if not payment:
         raise HTTPException(status_code=404, detail="Payment intent not found")
     return payment
+
+
+@router.post("/validate-bin")
+def validate_bin(payload: BINValidationRequest):
+    digits = "".join(ch for ch in payload.card_number if ch.isdigit())
+    if len(digits) < 6:
+        raise HTTPException(status_code=400, detail="Card number must contain at least 6 digits")
+    offer = get_bin_offer(digits)
+    return {"eligible": bool(offer), **(offer or {"bank_name": None, "offer_type": None, "discount_percent": 0, "max_discount": 0, "flat_discount": 0})}
+
+
+@router.post("/gift-cards/redeem-check")
+def redeem_check_gift_card(payload: GiftCardRequest, db=Depends(get_database)):
+    code = payload.code.strip().upper()
+    card = get_gift_card(db, code)
+    return {"valid": bool(card), "code": code, "available_balance": round(float(card["balance"]), 2) if card else 0}
 
 
 @router.post("/upi/initiate", status_code=status.HTTP_201_CREATED)

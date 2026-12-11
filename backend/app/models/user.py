@@ -36,3 +36,5 @@ class UserProfileResponse(UserResponse):
     saved_attendees: list[dict] = Field(default_factory=list)
     wishlist: list[str] = Field(default_factory=list)
     followed_organisers: list[str] = Field(default_factory=list)
+    wallet_balance: float = 0
+    loyalty_points: int = 0

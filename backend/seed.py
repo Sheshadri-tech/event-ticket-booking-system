@@ -9,11 +9,11 @@ def seed() -> None:
     now = datetime.now(timezone.utc)
     users = db["users"]
     for user in [
-        {"name": "Demo User", "email": "user@eventhub.com", "password": hash_password("User123"), "role": "USER"},
+        {"name": "Demo User", "email": "user@eventhub.com", "password": hash_password("User123"), "role": "USER", "wallet_balance": 500.0, "loyalty_points": 200},
         {"name": "EventPass Admin", "email": "admin@eventhub.com", "password": hash_password("Admin123"), "role": "ADMIN"},
         {"name": "EventPass Super Admin", "email": "superadmin@eventhub.com", "password": hash_password("Super123"), "role": "SUPER_ADMIN"},
     ]:
-        users.update_one({"email": user["email"]}, {"$setOnInsert": {**user, "phone": None, "city": "Bengaluru", "saved_attendees": [], "wishlist": [], "followed_organisers": [], "created_at": now}}, upsert=True)
+        users.update_one({"email": user["email"]}, {"$setOnInsert": {"wallet_balance": 0.0, "loyalty_points": 0, **user, "phone": None, "city": "Bengaluru", "saved_attendees": [], "wishlist": [], "followed_organisers": [], "created_at": now}}, upsert=True)
     if db["events"].count_documents({}) > 0:
         print("Events collection already has data; skipping event seed.")
         return
