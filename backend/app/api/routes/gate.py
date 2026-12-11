@@ -16,6 +16,8 @@ def _scan(event_id, ticket_hash, gate_name, action, db):
     booking = _find_booking(db, event_id, ticket_hash)
     if not booking:
         return {"status": "INVALID", "message": "Invalid ticket or wrong event"}
+    if action == "CHECK_IN" and booking.get("fulfillment_type") == "BOX_OFFICE_PICKUP" and booking.get("pickup_status") != "COLLECTED":
+        raise HTTPException(status_code=403, detail="PICKUP_REQUIRED_BEFORE_ENTRY")
     previous = db["gate_scans"].find_one({"event_id": event_id, "ticket_hash": ticket_hash, "action": "CHECK_IN", "active": True})
     if action == "CHECK_IN" and previous:
         return {"status": "ALREADY_SCANNED", "scanned_at": previous["scanned_at"], "tier_name": booking.get("tier_name", "General")}
@@ -32,6 +34,19 @@ def scan(payload: dict, db=Depends(get_database), _: dict = Depends(require_admi
     if payload.get("action") not in {"CHECK_IN", "CHECK_OUT"}:
         raise HTTPException(status_code=422, detail="Invalid scan action")
     return _scan(payload["event_id"], payload["ticket_hash"], payload.get("gate_name", "Main"), payload["action"], db)
+
+@router.post("/box-office/pickup")
+def pickup_box_office_ticket(payload: dict, db=Depends(get_database), admin: dict = Depends(require_admin)):
+    code = str(payload.get("pickup_code", "")).strip().upper()
+    id_proof_last4 = str(payload.get("id_proof_last4", "")).strip()
+    verified_by = str(payload.get("verified_by", "")).strip()
+    if len(id_proof_last4) != 4 or not id_proof_last4.isalnum() or not verified_by:
+        raise HTTPException(status_code=422, detail="pickup_code, ID proof last-4 and verified_by are required")
+    booking = db["bookings"].find_one_and_update({"pickup_code": code, "status": "CONFIRMED", "fulfillment_type": "BOX_OFFICE_PICKUP", "pickup_status": "PENDING_PICKUP"}, {"$set": {"pickup_status": "COLLECTED"}}, return_document=ReturnDocument.AFTER)
+    if not booking:
+        raise HTTPException(status_code=404, detail="Pickup voucher not found or already collected")
+    db["pickup_verifications"].insert_one({"booking_id": str(booking["_id"]), "pickup_code": code, "id_proof_last4": id_proof_last4, "verified_by": verified_by, "verified_by_user_id": admin["id"], "verified_at": datetime.now(timezone.utc)})
+    return {"booking_id": str(booking["_id"]), "pickup_code": code, "pickup_status": "COLLECTED", "verified_by": verified_by}
 
 @router.get("/events/{event_id}/offline-manifest")
 def offline_manifest(event_id: str, db=Depends(get_database), _: dict = Depends(require_admin)):

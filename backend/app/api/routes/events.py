@@ -25,6 +25,7 @@ def _serialize_event(doc: dict) -> EventResponse:
         age_limit=doc.get("age_limit"), entry_rule=doc.get("entry_rule", "All"), refund_policy=doc.get("refund_policy"),
         lineup=doc.get("lineup", []), schedule=doc.get("schedule", []), faqs=doc.get("faqs", []),
         tiers=doc.get("tiers", []), addons=doc.get("addons", []),
+        delivery_mode=doc.get("delivery_mode", "BOTH"),
     )
 
 def _parse_object_id(event_id: str) -> ObjectId:

@@ -1,4 +1,5 @@
 import secrets
+import string
 from datetime import datetime, timezone
 from typing import List
 from bson import ObjectId
@@ -22,7 +23,13 @@ def _parse_oid(raw_id: str, label: str = "ID") -> ObjectId:
         raise HTTPException(status_code=400, detail=f"Invalid {label}")
 
 def _serialize_booking(doc: dict) -> BookingResponse:
-    return BookingResponse(id=str(doc["_id"]), user_id=doc["user_id"], event_id=doc["event_id"], event_title=doc["event_title"], seats_booked=doc["seats_booked"], seat_numbers=doc.get("seat_numbers", []), total_amount=doc["total_amount"], status=doc["status"], booked_at=doc["booked_at"], base_amount=doc.get("base_amount", doc["total_amount"]), discount_amount=doc.get("discount_amount", 0), convenience_fee=doc.get("convenience_fee", 0), gst_amount=doc.get("gst_amount", 0), grand_total=doc.get("grand_total", doc["total_amount"]), promo_code=doc.get("promo_code"), addons=doc.get("addons", []), attendee_details=doc.get("attendee_details", {}), payment_method=doc.get("payment_method", "UPI"), ticket_hashes=doc.get("ticket_hashes", []), ticket_hash=doc.get("ticket_hash"), payment_split=doc.get("payment_split", {}))
+    return BookingResponse(id=str(doc["_id"]), user_id=doc["user_id"], event_id=doc["event_id"], event_title=doc["event_title"], seats_booked=doc["seats_booked"], seat_numbers=doc.get("seat_numbers", []), total_amount=doc["total_amount"], status=doc["status"], booked_at=doc["booked_at"], base_amount=doc.get("base_amount", doc["total_amount"]), discount_amount=doc.get("discount_amount", 0), convenience_fee=doc.get("convenience_fee", 0), gst_amount=doc.get("gst_amount", 0), grand_total=doc.get("grand_total", doc["total_amount"]), promo_code=doc.get("promo_code"), addons=doc.get("addons", []), attendee_details=doc.get("attendee_details", {}), payment_method=doc.get("payment_method", "UPI"), ticket_hashes=doc.get("ticket_hashes", []), ticket_hash=doc.get("ticket_hash"), payment_split=doc.get("payment_split", {}), fulfillment_type=doc.get("fulfillment_type", "M_TICKET"), pickup_code=doc.get("pickup_code"), pickup_status=doc.get("pickup_status"))
+
+def _pickup_code(db):
+    while True:
+        code = "PK-" + "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(6))
+        if not db["bookings"].find_one({"pickup_code": code}):
+            return code
 
 
 def _payment_split(db, user: dict, amounts: dict, payload) -> dict:
@@ -85,6 +92,10 @@ def create_booking(payload: BookingCreate, db=Depends(get_database), current_use
     event = db["events"].find_one({"_id": event_oid})
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
+    delivery_mode = event.get("delivery_mode", "BOTH")
+    fulfillment_type = "BOX_OFFICE_PICKUP" if delivery_mode == "BOX_OFFICE_PICKUP" else payload.fulfillment_type
+    if delivery_mode == "M_TICKET" and fulfillment_type == "BOX_OFFICE_PICKUP":
+        raise HTTPException(status_code=400, detail="This event only supports M-Ticket delivery")
     hold = None
     if payload.hold_id:
         hold = db["seat_holds"].find_one({"_id": _parse_oid(payload.hold_id, "hold ID"), "user_id": current_user["id"], "event_id": payload.event_id, "expires_at": {"$gt": datetime.now(timezone.utc)}})
@@ -135,7 +146,10 @@ def create_booking(payload: BookingCreate, db=Depends(get_database), current_use
     _deduct_split(db, current_user, payload, split)
     hashes = [secrets.token_urlsafe(32) for _ in range(payload.seats_booked)]
     legacy_pricing = not payload.promo_code and not payload.addons and not payload.hold_id and not payload.attendee_details and not payload.tier_name
-    booking_doc = {"user_id": current_user["id"], "event_id": payload.event_id, "event_title": updated_event["title"], "seats_booked": payload.seats_booked, "seat_numbers": seat_numbers, "total_amount": amounts["base_amount"] if legacy_pricing else amounts["grand_total"], "status": "CONFIRMED", "booked_at": datetime.now(timezone.utc), "tier_name": tier_name, "hold_id": payload.hold_id, "promo_code": payload.promo_code, "addons": payload.addons, "attendee_details": payload.attendee_details, "payment_method": payload.payment_method, "ticket_hashes": hashes, "ticket_hash": hashes[0], "payment_split": split["payment_split"], **amounts}
+    booking_doc = {"user_id": current_user["id"], "event_id": payload.event_id, "event_title": updated_event["title"], "seats_booked": payload.seats_booked, "seat_numbers": seat_numbers, "total_amount": amounts["base_amount"] if legacy_pricing else amounts["grand_total"], "status": "CONFIRMED", "booked_at": datetime.now(timezone.utc), "tier_name": tier_name, "hold_id": payload.hold_id, "promo_code": payload.promo_code, "addons": payload.addons, "attendee_details": payload.attendee_details, "payment_method": payload.payment_method, "ticket_hashes": hashes, "ticket_hash": hashes[0], "payment_split": split["payment_split"], "fulfillment_type": fulfillment_type, **amounts}
+    if fulfillment_type == "BOX_OFFICE_PICKUP":
+        booking_doc["pickup_code"] = _pickup_code(db)
+        booking_doc["pickup_status"] = "PENDING_PICKUP"
     result = db["bookings"].insert_one(booking_doc)
     booking_doc["_id"] = result.inserted_id
     if hold:

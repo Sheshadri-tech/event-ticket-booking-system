@@ -28,7 +28,7 @@ def seed() -> None:
     ]
     docs = []
     for title, description, category, venue, city, days, price, seats in samples:
-        docs.append({**common, "title": title, "description": description, "category": category, "venue": venue, "city": city, "date": now + timedelta(days=days), "total_seats": seats, "available_seats": seats, "price": price, "tiers": [{"name": "General", "price": price, "total_seats": seats, "available_seats": seats}, {"name": "VIP", "price": price * 2, "total_seats": max(10, seats // 10), "available_seats": max(10, seats // 10)}], "created_at": now})
+        docs.append({**common, "title": title, "description": description, "category": category, "venue": venue, "city": city, "date": now + timedelta(days=days), "total_seats": seats, "available_seats": seats, "price": price, "delivery_mode": "BOX_OFFICE_PICKUP" if title == "City Lights 10K" else "BOTH", "tiers": [{"name": "General", "price": price, "total_seats": seats, "available_seats": seats}, {"name": "VIP", "price": price * 2, "total_seats": max(10, seats // 10), "available_seats": max(10, seats // 10)}], "created_at": now})
     db["events"].insert_many(docs)
     print("Seeded demo users and 6 rich events with tiers, add-ons, FAQs, lineup, and schedule.")
 

@@ -22,6 +22,7 @@ class EventCreate(BaseModel):
     faqs: list[dict] = Field(default_factory=list)
     tiers: list[dict] = Field(default_factory=list)
     addons: list[dict] = Field(default_factory=list)
+    delivery_mode: Literal["M_TICKET", "BOX_OFFICE_PICKUP", "BOTH"] = "BOTH"
 
 class EventUpdate(BaseModel):
     title: Optional[str] = Field(None, min_length=3, max_length=150)
@@ -42,6 +43,7 @@ class EventUpdate(BaseModel):
     faqs: Optional[list[dict]] = None
     tiers: Optional[list[dict]] = None
     addons: Optional[list[dict]] = None
+    delivery_mode: Optional[Literal["M_TICKET", "BOX_OFFICE_PICKUP", "BOTH"]]= None
 
 class EventResponse(BaseModel):
     id: str
@@ -65,6 +67,7 @@ class EventResponse(BaseModel):
     faqs: list[dict] = Field(default_factory=list)
     tiers: list[dict] = Field(default_factory=list)
     addons: list[dict] = Field(default_factory=list)
+    delivery_mode: Literal["M_TICKET", "BOX_OFFICE_PICKUP", "BOTH"] = "BOTH"
 
 class ReviewCreate(BaseModel):
     rating: int = Field(..., ge=1, le=5)

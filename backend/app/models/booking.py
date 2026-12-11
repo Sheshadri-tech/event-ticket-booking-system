@@ -18,6 +18,7 @@ class BookingCreate(BaseModel):
     wallet_amount: Optional[float] = Field(None, ge=0)
     use_loyalty_points: bool = False
     loyalty_points: Optional[int] = Field(None, ge=0)
+    fulfillment_type: Literal["M_TICKET", "BOX_OFFICE_PICKUP"] = "M_TICKET"
 
 class QuoteRequest(BaseModel):
     event_id: str
@@ -71,3 +72,6 @@ class BookingResponse(BaseModel):
     ticket_hashes: list[str] = Field(default_factory=list)
     ticket_hash: Optional[str] = None
     payment_split: dict = Field(default_factory=dict)
+    fulfillment_type: str = "M_TICKET"
+    pickup_code: Optional[str] = None
+    pickup_status: Optional[str] = None
