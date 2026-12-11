@@ -11,6 +11,7 @@ from app.core.pricing import quote_booking_amounts, tier_for_event
 from app.models.booking import BookingCreate, BookingResponse, QuoteRequest, QuoteResponse, TransferRequest
 from app.services.notifications import create_notification
 from app.services.inventory import publish_inventory
+from app.services.realtime import user_manager
 
 router = APIRouter(prefix="/api/bookings", tags=["Bookings"])
 def _parse_oid(raw_id: str, label: str = "ID") -> ObjectId:
@@ -91,6 +92,8 @@ def create_booking(payload: BookingCreate, db=Depends(get_database), current_use
     booking_doc["_id"] = result.inserted_id
     if hold:
         db["seat_holds"].delete_one({"_id": hold["_id"]})
+        db["active_carts"].delete_one({"user_id": current_user["id"], "event_id": payload.event_id})
+        user_manager.broadcast(current_user["id"], {"type": "HOLD_RELEASED", "hold_id": payload.hold_id, "event_id": payload.event_id})
     create_notification(db, current_user["id"], "BOOKING_CONFIRMED", "Booking confirmed", f"Your booking for {updated_event['title']} is confirmed.", {"booking_id": str(result.inserted_id), "event_id": payload.event_id})
     publish_inventory(db, payload.event_id)
     return _serialize_booking(booking_doc)
