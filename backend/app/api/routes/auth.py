@@ -9,9 +9,15 @@ router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def register(payload: UserRegister, db=Depends(get_database)):
+    email = payload.email.lower()
+    if db["users"].find_one({"email": email}):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email is already registered"
+        )
     user_doc = {
         "name": payload.name,
-        "email": payload.email.lower(),
+        "email": email,
         "password": hash_password(payload.password),
         "role": payload.role,
         "phone": None,
