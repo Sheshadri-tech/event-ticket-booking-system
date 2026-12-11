@@ -14,6 +14,7 @@
 @media print { .topbar, .overlay .close, .print-btn { display: none !important; }.overlay { position: static; background: white; }.eticket-modal { box-shadow: none; } }
 .filter-drawer { display: none; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 12px; padding: 14px; border: 1px solid #e9e4ea; border-radius: 9px; background: #fff; }
 .filter-drawer.filter-visible { display: grid; }
+.scan-status { margin: 16px 0; padding: 18px; border-radius: 9px; text-align: center; font-size: 18px; font-weight: 800; text-transform: uppercase; letter-spacing: .8px; }.scan-status.valid_entry { color: #16815b; background: #ddf5eb; }.scan-status.already_scanned, .scan-status.queued_offline { color: #a15d19; background: #fff0d8; }.scan-status.invalid, .scan-status.not_checked_in { color: #a5575c; background: #fbe8e9; }.toggle { display: flex !important; align-items: center; gap: 8px; margin-top: 15px; }
 .filter-drawer label, .checkout-modal label { display: grid; gap: 5px; color: #746c78; font-size: 11px; font-weight: 600; }
 .filter-drawer input, .filter-drawer select, .checkout-modal input, .checkout-modal select, .inline-form input, .rating-box textarea { border: 1px solid #e6e0e8; border-radius: 7px; padding: 10px; background: #fdfcfd; color: #302936; }
 .detail-modal, .checkout-modal { width: min(100%, 650px); max-height: 92vh; overflow-y: auto; padding: 0; }

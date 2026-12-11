@@ -9,6 +9,8 @@ from app.api.routes.events import router as events_router
 from app.api.routes.bookings import router as bookings_router
 from app.api.routes.users import router as users_router
 from app.api.routes.holds import router as holds_router
+from app.api.routes.organiser import router as organiser_router
+from app.api.routes.gate import router as gate_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -36,6 +38,8 @@ app.include_router(events_router)
 app.include_router(bookings_router)
 app.include_router(users_router)
 app.include_router(holds_router)
+app.include_router(organiser_router)
+app.include_router(gate_router)
 
 @app.get("/health")
 def health_check():
