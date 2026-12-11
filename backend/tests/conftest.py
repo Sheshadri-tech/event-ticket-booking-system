@@ -1,19 +1,16 @@
 import pytest
+import mongomock
 from fastapi.testclient import TestClient
-from pymongo import MongoClient
 from app.main import app
 from app.core.config import settings
 from app.db import mongodb
 from app.db.mongodb import get_database, init_indexes
 
-test_client = MongoClient(settings.MONGO_URI)
+test_client = mongomock.MongoClient()
 test_db = test_client[settings.TEST_DB_NAME]
 
-def override_get_database():
-    return test_db
-
-app.dependency_overrides[get_database] = override_get_database
-mongodb.get_database = override_get_database
+app.dependency_overrides[get_database] = lambda: test_db
+mongodb.get_database = lambda: test_db
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_test_database():
