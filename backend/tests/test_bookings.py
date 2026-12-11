@@ -78,3 +78,72 @@ def test_list_my_bookings_and_cancel_restores_seats(client):
 
     ev = client.get(f"/api/events/{event_id}").json()
     assert ev["available_seats"] == 10
+
+
+def test_booking_stores_requested_seats_and_prevents_double_booking(client):
+    admin_h = _auth_header(client, "admin-seats@book.com", "ADMIN")
+    first_user_h = _auth_header(client, "first-seats@book.com", "USER")
+    second_user_h = _auth_header(client, "second-seats@book.com", "USER")
+    event_id = _create_sample_event(client, admin_h, seats=10, price=250.0)
+
+    first = client.post("/api/bookings", json={
+        "event_id": event_id,
+        "seats_booked": 2,
+        "seat_numbers": ["A1", "A2"],
+    }, headers=first_user_h)
+    assert first.status_code == 201
+    assert first.json()["seat_numbers"] == ["A1", "A2"]
+
+    duplicate = client.post("/api/bookings", json={
+        "event_id": event_id,
+        "seats_booked": 1,
+        "seat_numbers": ["A2"],
+    }, headers=second_user_h)
+    assert duplicate.status_code in (400, 409)
+
+    ev = client.get(f"/api/events/{event_id}").json()
+    assert ev["available_seats"] == 8
+
+
+def test_cancelled_seats_can_be_booked_again(client):
+    admin_h = _auth_header(client, "admin-reuse@book.com", "ADMIN")
+    first_user_h = _auth_header(client, "first-reuse@book.com", "USER")
+    second_user_h = _auth_header(client, "second-reuse@book.com", "USER")
+    event_id = _create_sample_event(client, admin_h, seats=10, price=250.0)
+
+    first = client.post("/api/bookings", json={
+        "event_id": event_id,
+        "seats_booked": 2,
+        "seat_numbers": ["B1", "B2"],
+    }, headers=first_user_h)
+    booking_id = first.json()["id"]
+    assert client.post(f"/api/bookings/{booking_id}/cancel", headers=first_user_h).status_code == 200
+
+    second = client.post("/api/bookings", json={
+        "event_id": event_id,
+        "seats_booked": 2,
+        "seat_numbers": ["B1", "B2"],
+    }, headers=second_user_h)
+    assert second.status_code == 201
+    assert second.json()["seat_numbers"] == ["B1", "B2"]
+
+
+def test_event_seats_endpoint_returns_confirmed_booked_seats(client):
+    admin_h = _auth_header(client, "admin-map@book.com", "ADMIN")
+    user_h = _auth_header(client, "buyer-map@book.com", "USER")
+    event_id = _create_sample_event(client, admin_h, seats=12, price=400.0)
+
+    client.post("/api/bookings", json={
+        "event_id": event_id,
+        "seats_booked": 3,
+        "seat_numbers": ["A4", "A5", "A6"],
+    }, headers=user_h)
+
+    response = client.get(f"/api/events/{event_id}/seats")
+    assert response.status_code == 200
+    assert response.json() == {
+        "event_id": event_id,
+        "total_seats": 12,
+        "available_seats": 9,
+        "booked_seats": ["A4", "A5", "A6"],
+    }

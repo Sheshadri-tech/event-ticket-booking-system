@@ -8,7 +8,7 @@ _client: MongoClient | None = None
 def get_client() -> MongoClient:
     global _client
     if _client is None:
-        _client = MongoClient(settings.MONGODB_URI, tlsCAFile=certifi.where())
+        _client = MongoClient(getattr(settings, "MONGO_URI", getattr(settings, "MONGODB_URI", "")), tlsCAFile=certifi.where())
     return _client
 
 def get_database() -> Database:

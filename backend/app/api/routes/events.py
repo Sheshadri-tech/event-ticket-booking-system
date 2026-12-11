@@ -64,6 +64,25 @@ def list_events(
     cursor = db["events"].find(query).sort("date", 1)
     return [_serialize_event(doc) for doc in cursor]
 
+
+@router.get("/{event_id}/seats")
+def get_event_seats(event_id: str, db=Depends(get_database)):
+    oid = _parse_object_id(event_id)
+    event = db["events"].find_one({"_id": oid})
+    if not event:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
+    bookings = db["bookings"].find(
+        {"event_id": event_id, "status": "CONFIRMED"},
+        {"seat_numbers": 1},
+    )
+    booked_seats = sorted({seat for booking in bookings for seat in booking.get("seat_numbers", [])})
+    return {
+        "event_id": event_id,
+        "total_seats": event["total_seats"],
+        "available_seats": event["available_seats"],
+        "booked_seats": booked_seats,
+    }
+
 @router.get("/{event_id}", response_model=EventResponse)
 def get_event(event_id: str, db=Depends(get_database)):
     oid = _parse_object_id(event_id)
