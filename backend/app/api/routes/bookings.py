@@ -9,6 +9,8 @@ from app.api.deps import get_current_user, require_admin
 from app.db.mongodb import get_database
 from app.core.pricing import quote_booking_amounts, tier_for_event
 from app.models.booking import BookingCreate, BookingResponse, QuoteRequest, QuoteResponse, TransferRequest
+from app.services.notifications import create_notification
+from app.services.realtime import publish_inventory
 
 router = APIRouter(prefix="/api/bookings", tags=["Bookings"])
 def _parse_oid(raw_id: str, label: str = "ID") -> ObjectId:
@@ -89,6 +91,8 @@ def create_booking(payload: BookingCreate, db=Depends(get_database), current_use
     booking_doc["_id"] = result.inserted_id
     if hold:
         db["seat_holds"].delete_one({"_id": hold["_id"]})
+    create_notification(db, current_user["id"], "BOOKING_CONFIRMED", "Booking confirmed", f"Your booking for {updated_event['title']} is confirmed.", {"booking_id": str(result.inserted_id), "event_id": payload.event_id})
+    publish_inventory(db, payload.event_id)
     return _serialize_booking(booking_doc)
 
 @router.get("/me", response_model=List[BookingResponse])
@@ -111,6 +115,7 @@ def cancel_booking(booking_id: str, db=Depends(get_database), current_user: dict
             if item.get("name") == booking["tier_name"]:
                 item["available_seats"] += booking["seats_booked"]
         db["events"].update_one({"_id": ObjectId(booking["event_id"])}, {"$set": {"tiers": event.get("tiers", [])}})
+    publish_inventory(db, booking["event_id"])
     return _serialize_booking(booking)
 
 @router.post("/{booking_id}/transfer", response_model=BookingResponse)
@@ -123,4 +128,5 @@ def transfer_booking(booking_id: str, payload: TransferRequest, db=Depends(get_d
         raise HTTPException(status_code=404, detail="Recipient is not registered")
     hashes = [secrets.token_urlsafe(32) for _ in range(booking["seats_booked"])]
     updated = db["bookings"].find_one_and_update({"_id": booking["_id"]}, {"$set": {"user_id": str(recipient["_id"]), "ticket_hashes": hashes, "ticket_hash": hashes[0], "attendee_details": {"name": payload.recipient_name, "email": payload.recipient_email.lower()} }}, return_document=ReturnDocument.AFTER)
+    create_notification(db, str(recipient["_id"]), "TICKET_TRANSFERRED", "Ticket transferred", f"A ticket for {booking['event_title']} was transferred to you.", {"booking_id": booking_id})
     return _serialize_booking(updated)

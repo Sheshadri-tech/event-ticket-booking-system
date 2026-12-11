@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.api.deps import get_current_user
 from app.db.mongodb import get_database
 from app.models.hold import HoldCreate, HoldResponse
+from app.services.realtime import publish_inventory
 
 router = APIRouter(prefix="/api/holds", tags=["Seat holds"])
 
@@ -42,6 +43,7 @@ def create_hold(payload: HoldCreate, db=Depends(get_database), current_user: dic
     doc = {"event_id": payload.event_id, "user_id": current_user["id"], "seat_numbers": seats,
            "tier_name": payload.tier_name, "quantity": payload.quantity, "expires_at": expires}
     result = db["seat_holds"].insert_one(doc)
+    publish_inventory(db, payload.event_id)
     return HoldResponse(hold_id=str(result.inserted_id), **{key: doc[key] for key in ("event_id", "seat_numbers", "tier_name", "quantity", "expires_at")})
 
 @router.delete("/{hold_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -50,6 +52,8 @@ def delete_hold(hold_id: str, db=Depends(get_database), current_user: dict = Dep
         oid = ObjectId(hold_id)
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid hold ID")
+    hold_event = db["seat_holds"].find_one({"_id": oid, "user_id": current_user["id"]}, {"event_id": 1})
     result = db["seat_holds"].delete_one({"_id": oid, "user_id": current_user["id"]})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Hold not found")
+    publish_inventory(db, hold_event["event_id"] if hold_event else "")

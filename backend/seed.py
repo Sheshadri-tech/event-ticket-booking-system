@@ -11,6 +11,7 @@ def seed() -> None:
     for user in [
         {"name": "Demo User", "email": "user@eventhub.com", "password": hash_password("User123"), "role": "USER"},
         {"name": "EventPass Admin", "email": "admin@eventhub.com", "password": hash_password("Admin123"), "role": "ADMIN"},
+        {"name": "EventPass Super Admin", "email": "superadmin@eventhub.com", "password": hash_password("Super123"), "role": "SUPER_ADMIN"},
     ]:
         users.update_one({"email": user["email"]}, {"$setOnInsert": {**user, "phone": None, "city": "Bengaluru", "saved_attendees": [], "wishlist": [], "followed_organisers": [], "created_at": now}}, upsert=True)
     if db["events"].count_documents({}) > 0:

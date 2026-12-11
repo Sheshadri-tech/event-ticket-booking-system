@@ -27,9 +27,14 @@ def get_current_user(
     return user
 
 def require_admin(current_user: dict = Depends(get_current_user)):
-    if current_user.get("role") != "ADMIN":
+    if current_user.get("role") not in {"ADMIN", "SUPER_ADMIN"}:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin privileges required"
         )
+    return current_user
+
+def require_super_admin(current_user: dict = Depends(get_current_user)):
+    if current_user.get("role") not in {"ADMIN", "SUPER_ADMIN"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Super admin privileges required")
     return current_user
