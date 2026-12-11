@@ -15,6 +15,8 @@ def get_database() -> Database:
     return get_client()[settings.DB_NAME]
 
 def init_indexes(db: Database) -> None:
+    if "event_code_1" in db["events"].index_information():
+        db["events"].drop_index("event_code_1")
     db["users"].create_index([("email", ASCENDING)], unique=True)
     db["events"].create_index([("date", ASCENDING)])
     db["events"].create_index([("category", ASCENDING), ("city", ASCENDING)])
