@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field
 
 from app.db.mongodb import get_database
 from app.api.routes.holds import extend_hold_payment_window
+from app.api.deps import get_current_user, require_admin
+from app.services.reconciliation import reconcile_webhook, reconciliation_report
 
 
 router = APIRouter(prefix="/api/payments", tags=["Payments"])
@@ -31,6 +33,19 @@ class BINValidationRequest(BaseModel):
 
 class GiftCardRequest(BaseModel):
     code: str = Field(min_length=1)
+
+
+class PaymentWebhookRequest(BaseModel):
+    gateway_txn_id: str = Field(min_length=1)
+    hold_id: str = Field(min_length=1)
+    user_id: str = Field(min_length=1)
+    event_id: str = Field(min_length=1)
+    seat_numbers: list[str] = Field(min_length=1)
+    amount: float = Field(ge=0)
+    status: Literal["CAPTURED", "FAILED", "PENDING"]
+    tier_name: str | None = None
+    payment_split: dict = Field(default_factory=dict)
+    gift_card_code: str | None = None
 
 
 BIN_OFFERS = {
@@ -94,6 +109,21 @@ def redeem_check_gift_card(payload: GiftCardRequest, db=Depends(get_database)):
     code = payload.code.strip().upper()
     card = get_gift_card(db, code)
     return {"valid": bool(card), "code": code, "available_balance": round(float(card["balance"]), 2) if card else 0}
+
+
+@router.post("/webhook")
+def payment_webhook(payload: PaymentWebhookRequest, db=Depends(get_database)):
+    return reconcile_webhook(db, payload.model_dump())
+
+
+@router.get("/reconciliation")
+def get_reconciliation(db=Depends(get_database), _: dict = Depends(require_admin)):
+    return reconciliation_report(db)
+
+
+@router.get("/refunds/me")
+def get_my_refunds(db=Depends(get_database), current_user: dict = Depends(get_current_user)):
+    return [{**refund, "id": str(refund.pop("_id"))} for refund in db["refunds"].find({"user_id": current_user["id"], "status": "AUTO_REFUNDED"}).sort("created_at", -1)]
 
 
 @router.post("/upi/initiate", status_code=status.HTTP_201_CREATED)
