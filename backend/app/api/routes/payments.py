@@ -11,6 +11,10 @@ from app.db.mongodb import get_database
 router = APIRouter(prefix="/api/payments", tags=["Payments"])
 
 
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
 class UPIInitiateRequest(BaseModel):
     hold_id: str = Field(min_length=1)
     amount: float = Field(gt=0)
@@ -41,7 +45,7 @@ def _get_payment(payment_intent_id: str, db):
 @router.post("/upi/initiate", status_code=status.HTTP_201_CREATED)
 def initiate_upi_payment(payload: UPIInitiateRequest, db=Depends(get_database)):
     payment_intent_id = uuid4().hex
-    expires_at = datetime.now(timezone.utc) + timedelta(minutes=10)
+    expires_at = _utc_now() + timedelta(minutes=10)
     amount = round(payload.amount, 2)
     payment = {
         "payment_intent_id": payment_intent_id,
@@ -53,7 +57,7 @@ def initiate_upi_payment(payload: UPIInitiateRequest, db=Depends(get_database)):
         ),
         "expires_at": expires_at,
         "status": "PENDING",
-        "created_at": datetime.now(timezone.utc),
+        "created_at": _utc_now(),
     }
     db["payment_intents"].insert_one(payment)
     return _payment_response(payment)
@@ -70,7 +74,7 @@ def simulate_upi_payment(payment_intent_id: str, payload: UPISimulationRequest, 
     if payment["status"] == "PENDING":
         db["payment_intents"].update_one(
             {"payment_intent_id": payment_intent_id},
-            {"$set": {"status": payload.status, "updated_at": datetime.now(timezone.utc)}},
+            {"$set": {"status": payload.status, "updated_at": _utc_now()}},
         )
         payment["status"] = payload.status
     return _payment_response(payment)
