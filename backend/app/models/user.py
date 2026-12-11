@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Literal, Optional
 from pydantic import BaseModel, EmailStr, Field
 
 class UserRegister(BaseModel):
@@ -16,3 +16,23 @@ class UserResponse(BaseModel):
     name: str
     email: EmailStr
     role: str
+
+class SavedAttendee(BaseModel):
+    name: str = Field(..., min_length=2, max_length=100)
+    email: EmailStr
+    phone: Optional[str] = None
+
+class SavedAttendeeDelete(BaseModel):
+    email: EmailStr
+
+class UserProfileUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=2, max_length=100)
+    phone: Optional[str] = None
+    city: Optional[str] = Field(None, max_length=100)
+
+class UserProfileResponse(UserResponse):
+    phone: Optional[str] = None
+    city: Optional[str] = None
+    saved_attendees: list[dict] = Field(default_factory=list)
+    wishlist: list[str] = Field(default_factory=list)
+    followed_organisers: list[str] = Field(default_factory=list)

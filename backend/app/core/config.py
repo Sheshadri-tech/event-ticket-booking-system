@@ -8,6 +8,6 @@ class Settings:
     DB_NAME: str = os.getenv("DB_NAME", "event_booking_db")
     TEST_DB_NAME: str = os.getenv("TEST_DB_NAME", "event_booking_test_db")
     JWT_SECRET: str = os.getenv("JWT_SECRET", "super-secret-jwt-key")
-    JWT_ALGORITHM: str = "HS256"
+    JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
 
 settings = Settings()

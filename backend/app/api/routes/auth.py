@@ -14,6 +14,11 @@ def register(payload: UserRegister, db=Depends(get_database)):
         "email": payload.email.lower(),
         "password": hash_password(payload.password),
         "role": payload.role,
+        "phone": None,
+        "city": None,
+        "saved_attendees": [],
+        "wishlist": [],
+        "followed_organisers": [],
         "created_at": datetime.now(timezone.utc),
     }
     try:

@@ -22,3 +22,6 @@ def init_indexes(db: Database) -> None:
     db["events"].create_index([("category", ASCENDING), ("city", ASCENDING)])
     db["bookings"].create_index([("user_id", ASCENDING)])
     db["bookings"].create_index([("event_id", ASCENDING)])
+    db["seat_holds"].create_index("expires_at", expireAfterSeconds=0)
+    db["reviews"].create_index([("event_id", ASCENDING), ("user_id", ASCENDING)], unique=True)
+    db["waitlists"].create_index([("event_id", ASCENDING), ("user_id", ASCENDING)], unique=True)
