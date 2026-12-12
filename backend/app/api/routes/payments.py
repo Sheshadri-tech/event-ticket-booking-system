@@ -108,6 +108,16 @@ def _payment_response(payment: dict) -> dict:
     }
 
 
+def _upi_app_urls(payment_intent_id: str, amount: float) -> dict:
+    params = f"pa=eventpass@upi&pn=EventPass&tr={payment_intent_id}&am={amount:.2f}&cu=INR"
+    return {
+        "upi_intent_url": f"upi://pay?{params}",
+        "gpay_url": f"tez://upi/pay?{params}",
+        "phonepe_url": f"phonepe://pay?{params}",
+        "paytm_url": f"paytmmp://pay?{params}",
+    }
+
+
 def _serialise_push_booking(booking: dict) -> dict:
     serialised = {}
     for key, value in booking.items():
@@ -199,18 +209,12 @@ def initiate_upi_payment(payload: UPIInitiateRequest, db=Depends(get_database)):
     payment_intent_id = uuid4().hex
     expires_at = _utc_now() + timedelta(minutes=10)
     amount = round(payload.amount, 2)
-    generic_params = (
-        f"pa=eventpass@upi&pn=EventPass&tr={payment_intent_id}"
-        f"&am={amount:.2f}&cu=INR"
-    )
+    app_urls = _upi_app_urls(payment_intent_id, amount)
     payment = {
         "payment_intent_id": payment_intent_id,
         "hold_id": payload.hold_id,
         "amount": amount,
-        "upi_intent_url": f"upi://pay?{generic_params}",
-        "gpay_url": f"tez://upi/pay?{generic_params}",
-        "phonepe_url": f"phonepe://pay?{generic_params}",
-        "paytm_url": f"paytmmp://pay?{generic_params}",
+        **app_urls,
         "user_id": hold.get("user_id") if hold else None,
         "event_id": hold.get("event_id") if hold else None,
         "seat_numbers": hold.get("seat_numbers", []) if hold else [],
