@@ -13,6 +13,11 @@ from app.services.feed_worker import FeedWorker, ingest_partner_event
 router = APIRouter(prefix="/api/feeds", tags=["Feeds"])
 
 
+def _valid_signature(body: bytes, signature: str | None) -> bool:
+    expected = hmac.new(settings.JWT_SECRET.encode(), body, hashlib.sha256).hexdigest()
+    return bool(signature) and hmac.compare_digest(signature, expected)
+
+
 class PartnerCatalog(BaseModel):
     partner_id: str
     external_event_id: str
@@ -28,8 +33,7 @@ class PartnerCatalog(BaseModel):
 @router.post("/partner-webhook")
 async def partner_webhook(request: Request, x_partner_signature: str | None = Header(None), db=Depends(get_database)):
     body = await request.body()
-    expected = hmac.new(settings.JWT_SECRET.encode(), body, hashlib.sha256).hexdigest()
-    if not x_partner_signature or not hmac.compare_digest(x_partner_signature, expected):
+    if not _valid_signature(body, x_partner_signature):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid partner signature")
     payload = PartnerCatalog.model_validate_json(body).model_dump()
     result, created = ingest_partner_event(payload, db)
