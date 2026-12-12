@@ -88,7 +88,10 @@ def reconcile_webhook(db, payload: dict):
         return output
     event_oid = _object_id(payload["event_id"])
     event = db["events"].find_one({"_id": event_oid}) if event_oid else None
-    if not event or _seat_unavailable(db, payload, event):
+    hold_oid = _object_id(payload["hold_id"])
+    hold = db["seat_holds"].find_one({"_id": hold_oid}) if hold_oid else None
+    hold_expired = bool(hold and hold["expires_at"].replace(tzinfo=timezone.utc) <= _now())
+    if not event or hold_expired or not hold or _seat_unavailable(db, payload, event):
         output = _auto_refund(db, payload, webhook)
         db["payment_webhooks"].update_one({"_id": result.inserted_id}, {"$set": {"result": output}})
         return output

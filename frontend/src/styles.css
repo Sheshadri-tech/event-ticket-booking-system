@@ -16,6 +16,22 @@
 .filter-drawer { display: none; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 12px; padding: 14px; border: 1px solid #e9e4ea; border-radius: 9px; background: #fff; }
 .filter-drawer.filter-visible { display: grid; }
 .scan-status { margin: 16px 0; padding: 18px; border-radius: 9px; text-align: center; font-size: 18px; font-weight: 800; text-transform: uppercase; letter-spacing: .8px; }.scan-status.valid_entry { color: #16815b; background: #ddf5eb; }.scan-status.already_scanned, .scan-status.queued_offline { color: #a15d19; background: #fff0d8; }.scan-status.invalid, .scan-status.not_checked_in { color: #a5575c; background: #fbe8e9; }.toggle { display: flex !important; align-items: center; gap: 8px; margin-top: 15px; }
+.upi-app-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+.upi-app-button { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 8px; color: white; text-decoration: none; font-size: 12px; font-weight: 800; }
+.upi-app-button.gpay { background: #4285f4; }
+.upi-app-button.phonepe { background: #5f259f; }
+.upi-app-button.paytm { background: #00baf2; }
+.confirmed-state { text-align: center; }
+.confirmed-state > :not(.close):not(.modal-kicker):not(h2):not(.confirmed-pass) { display: none !important; }
+.confirmed-pass { padding: 10px 0 4px; animation: confirmed-rise .55s ease-out; }
+.confirmed-animation { width: 78px; height: 78px; margin: 8px auto 16px; display: grid; place-items: center; border-radius: 50%; color: white; background: #16815b; box-shadow: 0 0 0 12px #dff4ea; animation: confirmed-pop .7s cubic-bezier(.2,.8,.2,1); }
+.confirmed-pass h2 { color: #16815b; }
+.confirmed-pass p { color: #786d7c; }
+.confirmed-ticket { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 18px 0; }
+.confirmed-ticket > div { display: grid; gap: 7px; text-align: left; }
+.confirmed-ticket small { color: #928897; }
+@keyframes confirmed-pop { 0% { transform: scale(.25) rotate(-20deg); } 70% { transform: scale(1.12) rotate(4deg); } 100% { transform: scale(1); } }
+@keyframes confirmed-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
 .filter-drawer label, .checkout-modal label { display: grid; gap: 5px; color: #746c78; font-size: 11px; font-weight: 600; }
 .filter-drawer input, .filter-drawer select, .checkout-modal input, .checkout-modal select, .inline-form input, .rating-box textarea { border: 1px solid #e6e0e8; border-radius: 7px; padding: 10px; background: #fdfcfd; color: #302936; }
 .detail-modal, .checkout-modal { width: min(100%, 650px); max-height: 92vh; overflow-y: auto; padding: 0; }

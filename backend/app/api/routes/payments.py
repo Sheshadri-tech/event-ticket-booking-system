@@ -7,11 +7,13 @@ import hmac
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field
+from bson import ObjectId
 
 from app.db.mongodb import get_database
 from app.api.routes.holds import extend_hold_payment_window
 from app.api.deps import get_current_user, require_admin
 from app.services.reconciliation import reconcile_webhook, reconciliation_report
+from app.services.realtime import user_manager
 from app.core.config import settings
 
 
@@ -46,6 +48,7 @@ class GiftCardRequest(BaseModel):
 
 class PaymentWebhookRequest(BaseModel):
     gateway_txn_id: str = Field(min_length=1)
+    payment_intent_id: str | None = None
     hold_id: str = Field(min_length=1)
     user_id: str = Field(min_length=1)
     event_id: str = Field(min_length=1)
@@ -97,9 +100,45 @@ def _payment_response(payment: dict) -> dict:
         "hold_id": payment["hold_id"],
         "amount": payment["amount"],
         "upi_intent_url": payment["upi_intent_url"],
+        "gpay_url": payment["gpay_url"],
+        "phonepe_url": payment["phonepe_url"],
+        "paytm_url": payment["paytm_url"],
         "expires_at": payment["expires_at"],
         "status": payment["status"],
     }
+
+
+def _serialise_push_booking(booking: dict) -> dict:
+    serialised = {}
+    for key, value in booking.items():
+        if key == "_id" or isinstance(value, ObjectId):
+            serialised[key] = str(value)
+        elif isinstance(value, datetime):
+            serialised[key] = value.isoformat()
+        else:
+            serialised[key] = value
+    serialised["id"] = str(booking["_id"])
+    return serialised
+
+
+def _broadcast_payment_status(db, payload: dict, result: dict):
+    payment_intent_id = payload.get("payment_intent_id") or payload.get("gateway_txn_id")
+    if result.get("status") in ("AUTO_REFUND", "AUTO_REFUNDED"):
+        status_name = "AUTO_REFUNDED"
+        booking = None
+    else:
+        status_name = "CONFIRMED"
+        try:
+            booking_doc = db["bookings"].find_one({"_id": ObjectId(result["booking_id"])}) if result.get("booking_id") else None
+        except Exception:
+            booking_doc = None
+        booking = _serialise_push_booking(booking_doc) if booking_doc else None
+    user_manager.broadcast(payload["user_id"], {
+        "type": "PAYMENT_STATUS",
+        "status": status_name,
+        "booking": booking,
+        "payment_intent_id": payment_intent_id,
+    })
 
 
 def _get_payment(payment_intent_id: str, db):
@@ -130,7 +169,11 @@ async def payment_webhook(request: Request, x_webhook_signature: str | None = He
     if not _valid_webhook_signature(body, x_webhook_signature):
         raise HTTPException(status_code=401, detail="Invalid webhook signature")
     payload = PaymentWebhookRequest.model_validate_json(body)
-    return reconcile_webhook(db, payload.model_dump())
+    payload_data = payload.model_dump()
+    result = reconcile_webhook(db, payload_data)
+    if payload.status == "CAPTURED":
+        _broadcast_payment_status(db, payload_data, result)
+    return result
 
 
 @router.get("/reconciliation")
@@ -146,23 +189,32 @@ def get_my_refunds(db=Depends(get_database), current_user: dict = Depends(get_cu
 @router.post("/upi/initiate", status_code=status.HTTP_201_CREATED)
 def initiate_upi_payment(payload: UPIInitiateRequest, db=Depends(get_database)):
     try:
-        extend_hold_payment_window(db, payload.hold_id)
+        hold = extend_hold_payment_window(db, payload.hold_id)
     except HTTPException as error:
         if error.status_code == 410:
             raise
         if error.status_code not in (400, 404):
             raise
+        hold = None
     payment_intent_id = uuid4().hex
     expires_at = _utc_now() + timedelta(minutes=10)
     amount = round(payload.amount, 2)
+    generic_params = (
+        f"pa=eventpass@upi&pn=EventPass&tr={payment_intent_id}"
+        f"&am={amount:.2f}&cu=INR"
+    )
     payment = {
         "payment_intent_id": payment_intent_id,
         "hold_id": payload.hold_id,
         "amount": amount,
-        "upi_intent_url": (
-            f"upi://pay?pa=eventpass@upi&pn=EventPass&tr={payment_intent_id}"
-            f"&am={amount:.2f}&cu=INR"
-        ),
+        "upi_intent_url": f"upi://pay?{generic_params}",
+        "gpay_url": f"tez://upi/pay?{generic_params}",
+        "phonepe_url": f"phonepe://pay?{generic_params}",
+        "paytm_url": f"paytmmp://pay?{generic_params}",
+        "user_id": hold.get("user_id") if hold else None,
+        "event_id": hold.get("event_id") if hold else None,
+        "seat_numbers": hold.get("seat_numbers", []) if hold else [],
+        "tier_name": hold.get("tier_name") if hold else None,
         "expires_at": expires_at,
         "status": "PENDING",
         "created_at": _utc_now(),
@@ -185,4 +237,20 @@ def simulate_upi_payment(payment_intent_id: str, payload: UPISimulationRequest, 
             {"$set": {"status": payload.status, "updated_at": _utc_now()}},
         )
         payment["status"] = payload.status
+        if payload.status == "SUCCESS":
+            hold = db["seat_holds"].find_one({"_id": ObjectId(payment["hold_id"])}) if ObjectId.is_valid(payment["hold_id"]) else None
+            if hold:
+                webhook_payload = {
+                    "gateway_txn_id": payment_intent_id,
+                    "payment_intent_id": payment_intent_id,
+                    "hold_id": payment["hold_id"],
+                    "user_id": hold["user_id"],
+                    "event_id": hold["event_id"],
+                    "seat_numbers": hold.get("seat_numbers", []),
+                    "amount": payment["amount"],
+                    "status": "CAPTURED",
+                    "tier_name": hold.get("tier_name"),
+                }
+                result = reconcile_webhook(db, webhook_payload)
+                _broadcast_payment_status(db, webhook_payload, result)
     return _payment_response(payment)
