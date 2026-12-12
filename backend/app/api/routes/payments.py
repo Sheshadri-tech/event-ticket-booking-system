@@ -18,6 +18,11 @@ from app.core.config import settings
 router = APIRouter(prefix="/api/payments", tags=["Payments"])
 
 
+def _valid_webhook_signature(body: bytes, signature: str | None) -> bool:
+    expected = hmac.new(settings.JWT_SECRET.encode(), body, hashlib.sha256).hexdigest()
+    return bool(signature) and hmac.compare_digest(signature, expected)
+
+
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -122,8 +127,7 @@ def redeem_check_gift_card(payload: GiftCardRequest, db=Depends(get_database)):
 @router.post("/webhook")
 async def payment_webhook(request: Request, x_webhook_signature: str | None = Header(None), db=Depends(get_database)):
     body = await request.body()
-    expected = hmac.new(settings.JWT_SECRET.encode(), body, hashlib.sha256).hexdigest()
-    if not x_webhook_signature or not hmac.compare_digest(x_webhook_signature, expected):
+    if not _valid_webhook_signature(body, x_webhook_signature):
         raise HTTPException(status_code=401, detail="Invalid webhook signature")
     payload = PaymentWebhookRequest.model_validate_json(body)
     return reconcile_webhook(db, payload.model_dump())
