@@ -4,6 +4,7 @@ import json
 
 from app.core.config import settings
 from app.db.mongodb import get_database
+from bson import ObjectId
 
 
 def _auth(client, email, role="USER"):
@@ -39,7 +40,7 @@ def test_booking_idempotency_replays_without_double_deduction(client):
     token, user = _auth(client, "idempotent-user@example.com")
     event_id = _event(client, admin_token)
     db = get_database()
-    db["users"].update_one({"user_id": user["id"]}, {"$set": {"wallet_balance": 100, "loyalty_points": 10}})
+    db["users"].update_one({"_id": ObjectId(user["id"])}, {"$set": {"wallet_balance": 100, "loyalty_points": 10}})
     payload = {"event_id": event_id, "seats_booked": 1, "use_wallet": True, "wallet_amount": 50, "use_loyalty_points": True, "loyalty_points": 10}
     headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": "checkout-retry-1"}
 
@@ -50,8 +51,8 @@ def test_booking_idempotency_replays_without_double_deduction(client):
     assert second.status_code == 201
     assert second.json() == first.json()
     assert db["bookings"].count_documents({"user_id": user["id"]}) == 1
-    assert db["events"].find_one({"_id": db["events"].find_one({"title": "Idempotent Event"})["_id"]})["available_seats"] == 9
-    balances = db["users"].find_one({"_id": db["users"].find_one({"email": "idempotent-user@example.com"})["_id"]})
+    assert db["events"].find_one({"title": "Idempotent Event"})["available_seats"] == 9
+    balances = db["users"].find_one({"_id": ObjectId(user["id"])})
     assert balances["wallet_balance"] == 50
     assert balances["loyalty_points"] == 0
 

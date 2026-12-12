@@ -15,16 +15,25 @@ type Review = { id: string; rating: number; comment: string; user_name: string; 
 type Notification = { id: string; type: string; title: string; message: string; read: boolean; created_at: string };
 type FeedLog = { id: string; partner_id: string; external_event_id: string; status: string; received_at: string };
 type ActiveHold = { hold_id: string; user_id: string; event_id: string; seat_numbers: string[]; tier_name?: string; quantity: number; expires_at: string; remaining_seconds: number; cart: { addons: { name: string; price: number }[]; promo_code?: string | null }; payment_in_progress?: boolean; grace_extended?: boolean };
+const checkoutKeys = new Map<string, string>();
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = localStorage.getItem('token');
-  const response = await fetch(`${API}${path}`, { ...options, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(options.headers || {}) } });
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...((options.headers || {}) as Record<string, string>) };
+  if (path === '/api/bookings' && options.method === 'POST' && options.body) {
+    try {
+      const payload = JSON.parse(String(options.body)) as { hold_id?: string };
+      if (payload.hold_id) headers['Idempotency-Key'] = checkoutKeys.get(payload.hold_id) || (checkoutKeys.set(payload.hold_id, newIdempotencyKey()), checkoutKeys.get(payload.hold_id)!);
+    } catch { /* Non-JSON requests do not participate in checkout idempotency. */ }
+  }
+  const response = await fetch(`${API}${path}`, { ...options, headers });
   if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.detail || 'Something went wrong'); }
   return response.status === 204 ? undefined as T : response.json();
 }
 const money = (value: number) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
 const dateLabel = (value: string) => new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 const apiJson = (body: object) => ({ method: 'POST', body: JSON.stringify(body) });
+const newIdempotencyKey = () => crypto.randomUUID();
 const websocketUrl = (path: string) => `${API.replace(/^http/, 'ws')}${path}`;
 function useLiveInventory(eventId: string) { const [live, setLive] = useState(false); const [available, setAvailable] = useState<number | null>(null); useEffect(() => { const socket = new WebSocket(websocketUrl(`/ws/events/${eventId}`)); socket.onopen = () => setLive(true); socket.onmessage = message => { const data = JSON.parse(message.data); if (typeof data.available_seats === 'number') setAvailable(data.available_seats); }; socket.onclose = () => setLive(false); return () => socket.close(); }, [eventId]); return { live, available }; }
 function useUserCartSync(userId: string | undefined, onSync: () => void) { useEffect(() => { if (!userId) return; const sync = () => onSync(); const socket = new WebSocket(websocketUrl(`/ws/users/${userId}`)); socket.onmessage = sync; window.addEventListener('storage', sync); return () => { socket.close(); window.removeEventListener('storage', sync); }; }, [userId]); }

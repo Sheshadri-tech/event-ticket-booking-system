@@ -26,3 +26,4 @@ def init_indexes(db: Database) -> None:
     db["reviews"].create_index([("event_id", ASCENDING), ("user_id", ASCENDING)], unique=True)
     db["waitlists"].create_index([("event_id", ASCENDING), ("user_id", ASCENDING)], unique=True)
     db["events"].create_index([("partner_id", ASCENDING), ("external_event_id", ASCENDING)], unique=True, sparse=True)
+    db["idempotency_keys"].create_index([("user_id", ASCENDING), ("key", ASCENDING)], unique=True)

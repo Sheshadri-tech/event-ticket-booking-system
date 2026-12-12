@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from typing import List
 from bson import ObjectId
 from bson.errors import InvalidId
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Header, status
 from pymongo import ReturnDocument
 from app.api.deps import get_current_user, require_admin
 from app.db.mongodb import get_database
@@ -14,6 +14,7 @@ from app.api.routes.payments import get_bin_offer, get_gift_card
 from app.services.notifications import create_notification
 from app.services.inventory import publish_inventory
 from app.services.realtime import user_manager
+from app.services.idempotency import begin_request, complete_request
 
 router = APIRouter(prefix="/api/bookings", tags=["Bookings"])
 def _parse_oid(raw_id: str, label: str = "ID") -> ObjectId:
@@ -93,7 +94,10 @@ def quote_booking(payload: QuoteRequest, db=Depends(get_database), current_user:
     return {**amounts, **split}
 
 @router.post("", response_model=BookingResponse, status_code=status.HTTP_201_CREATED)
-def create_booking(payload: BookingCreate, db=Depends(get_database), current_user: dict = Depends(get_current_user)):
+def create_booking(payload: BookingCreate, idempotency_key: str | None = Header(None, alias="Idempotency-Key"), db=Depends(get_database), current_user: dict = Depends(get_current_user)):
+    replay = begin_request(db, current_user["id"], idempotency_key, payload)
+    if replay:
+        return BookingResponse.model_validate(replay)
     event_oid = _parse_oid(payload.event_id, "event ID")
     event = db["events"].find_one({"_id": event_oid})
     if not event:
@@ -161,7 +165,9 @@ def create_booking(payload: BookingCreate, db=Depends(get_database), current_use
         user_manager.broadcast(current_user["id"], {"type": "HOLD_RELEASED", "hold_id": payload.hold_id, "event_id": payload.event_id})
     create_notification(db, current_user["id"], "BOOKING_CONFIRMED", "Booking confirmed", f"Your booking for {updated_event['title']} is confirmed.", {"booking_id": str(result.inserted_id), "event_id": payload.event_id})
     publish_inventory(db, payload.event_id)
-    return _serialize_booking(booking_doc)
+    response = _serialize_booking(booking_doc)
+    complete_request(db, current_user["id"], idempotency_key, payload, response.model_dump(mode="json"))
+    return response
 
 @router.get("/me", response_model=List[BookingResponse])
 def get_my_bookings(db=Depends(get_database), current_user: dict = Depends(get_current_user)):

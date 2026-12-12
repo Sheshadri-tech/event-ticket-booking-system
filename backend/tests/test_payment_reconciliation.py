@@ -1,7 +1,11 @@
 from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
+import json
 
 from bson import ObjectId
 from app.db import mongodb
+from app.core.config import settings
 
 test_db = mongodb.get_database()
 
@@ -15,6 +19,11 @@ def _register(client, email, role="USER"):
 
 def _headers(token):
     return {"Authorization": f"Bearer {token}"}
+
+
+def _webhook(client, payload):
+    body = json.dumps(payload, separators=(",", ":")).encode()
+    return client.post("/api/payments/webhook", content=body, headers={"Content-Type": "application/json", "X-Webhook-Signature": hmac.new(settings.JWT_SECRET.encode(), body, hashlib.sha256).hexdigest()})
 
 
 def _event(client, token):
@@ -37,8 +46,8 @@ def test_webhook_captured_and_duplicate_is_idempotent(client):
     hold_id = _hold(test_db, user["id"], event_id)
     payload = {"gateway_txn_id": "txn-duplicate-1", "hold_id": hold_id, "user_id": user["id"], "event_id": event_id, "seat_numbers": ["A1"], "amount": 500, "status": "CAPTURED"}
 
-    first = client.post("/api/payments/webhook", json=payload)
-    second = client.post("/api/payments/webhook", json=payload)
+    first = _webhook(client, payload)
+    second = _webhook(client, payload)
 
     assert first.status_code == 200
     assert second.status_code == 200
@@ -55,7 +64,7 @@ def test_late_webhook_auto_refunds_and_restores_split(client):
     test_db["events"].update_one({"_id": ObjectId(event_id)}, {"$inc": {"available_seats": -1}})
     payload = {"gateway_txn_id": "txn-late-1", "hold_id": hold_id, "user_id": user["id"], "event_id": event_id, "seat_numbers": ["A1"], "amount": 500, "status": "CAPTURED", "payment_split": {"wallet": 100, "loyalty_points": 50, "upi_card": 350}}
 
-    response = client.post("/api/payments/webhook", json=payload)
+    response = _webhook(client, payload)
 
     assert response.status_code == 200
     assert response.json()["status"] == "AUTO_REFUNDED"

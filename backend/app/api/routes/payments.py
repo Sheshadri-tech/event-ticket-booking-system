@@ -2,13 +2,17 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, status
+import hashlib
+import hmac
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from app.db.mongodb import get_database
 from app.api.routes.holds import extend_hold_payment_window
 from app.api.deps import get_current_user, require_admin
 from app.services.reconciliation import reconcile_webhook, reconciliation_report
+from app.core.config import settings
 
 
 router = APIRouter(prefix="/api/payments", tags=["Payments"])
@@ -116,7 +120,12 @@ def redeem_check_gift_card(payload: GiftCardRequest, db=Depends(get_database)):
 
 
 @router.post("/webhook")
-def payment_webhook(payload: PaymentWebhookRequest, db=Depends(get_database)):
+async def payment_webhook(request: Request, x_webhook_signature: str | None = Header(None), db=Depends(get_database)):
+    body = await request.body()
+    expected = hmac.new(settings.JWT_SECRET.encode(), body, hashlib.sha256).hexdigest()
+    if not x_webhook_signature or not hmac.compare_digest(x_webhook_signature, expected):
+        raise HTTPException(status_code=401, detail="Invalid webhook signature")
+    payload = PaymentWebhookRequest.model_validate_json(body)
     return reconcile_webhook(db, payload.model_dump())
 
 
