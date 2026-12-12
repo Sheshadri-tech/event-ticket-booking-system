@@ -32,4 +32,5 @@ class ConnectionManager:
 
 manager = ConnectionManager()
 user_manager = ConnectionManager()
+catalog_manager = ConnectionManager()
 

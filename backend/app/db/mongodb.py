@@ -25,3 +25,4 @@ def init_indexes(db: Database) -> None:
     db["seat_holds"].create_index("expires_at", expireAfterSeconds=0)
     db["reviews"].create_index([("event_id", ASCENDING), ("user_id", ASCENDING)], unique=True)
     db["waitlists"].create_index([("event_id", ASCENDING), ("user_id", ASCENDING)], unique=True)
+    db["events"].create_index([("partner_id", ASCENDING), ("external_event_id", ASCENDING)], unique=True, sparse=True)

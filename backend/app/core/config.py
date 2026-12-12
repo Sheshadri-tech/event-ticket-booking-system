@@ -9,5 +9,6 @@ class Settings:
     TEST_DB_NAME: str = os.getenv("TEST_DB_NAME", "event_booking_test_db")
     JWT_SECRET: str = os.getenv("JWT_SECRET", "super-secret-jwt-key")
     JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
+    FEED_SYNC_INTERVAL: int = int(os.getenv("FEED_SYNC_INTERVAL", "300"))
 
 settings = Settings()
